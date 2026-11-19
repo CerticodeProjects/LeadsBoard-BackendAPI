@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Lead;
 use App\Services\LeadIngestionService;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -11,10 +12,12 @@ class WebhookIngestionTest extends TestCase
 {
     use RefreshDatabase;
 
+    private string $apiKey = 'lb_sec_n8n_test_automation_key';
+
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.webhook.secret' => 'test-webhook-secret']);
+        $this->seed(DatabaseSeeder::class);
     }
 
     public function test_rejects_webhook_request_without_token(): void
@@ -30,7 +33,10 @@ class WebhookIngestionTest extends TestCase
         $response = $this->postJson('/api/v1/webhook/leads', $payload);
 
         $response->assertStatus(401)
-            ->assertJson(['message' => 'Invalid or missing webhook token.']);
+            ->assertJson([
+                'error' => 'unauthenticated',
+                'message' => 'Invalid or missing API key. Webhooks require a secret API key with webhooks:post scope.',
+            ]);
     }
 
     public function test_rejects_webhook_request_with_invalid_token(): void
@@ -44,7 +50,7 @@ class WebhookIngestionTest extends TestCase
         ];
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer wrong-secret',
+            'X-API-Key' => 'lb_sec_invalid_key_xyz',
         ])->postJson('/api/v1/webhook/leads', $payload);
 
         $response->assertStatus(401);
@@ -69,7 +75,7 @@ class WebhookIngestionTest extends TestCase
         ];
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->apiKey,
         ])->postJson('/api/v1/webhook/leads', $payload);
 
         $response->assertStatus(201)
@@ -118,7 +124,7 @@ class WebhookIngestionTest extends TestCase
         ];
 
         $response = $this->withHeaders([
-            'X-Webhook-Token' => 'test-webhook-secret',
+            'X-API-Key' => $this->apiKey,
         ])->postJson('/api/v1/webhook/leads', $payload);
 
         $response->assertStatus(409)
@@ -144,7 +150,7 @@ class WebhookIngestionTest extends TestCase
         ];
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->apiKey,
         ])->postJson('/api/v1/webhook/leads', $payload);
 
         $response->assertStatus(201);
@@ -171,7 +177,7 @@ class WebhookIngestionTest extends TestCase
         ];
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->apiKey,
         ])->postJson('/api/v1/webhook/leads', $payload);
 
         $response->assertStatus(409)
@@ -204,7 +210,7 @@ class WebhookIngestionTest extends TestCase
         ];
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->apiKey,
         ])->postJson('/api/v1/webhook/leads', $payload);
 
         $response->assertStatus(409)
@@ -223,7 +229,7 @@ class WebhookIngestionTest extends TestCase
     public function test_validates_required_fields_in_single_webhook(): void
     {
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->apiKey,
         ])->postJson('/api/v1/webhook/leads', [
             'Job Title' => 'Random Job',
         ]);
@@ -252,7 +258,7 @@ class WebhookIngestionTest extends TestCase
         ];
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->apiKey,
         ])->postJson('/api/v1/webhook/leads/bulk', $payload);
 
         $response->assertStatus(201)
@@ -274,17 +280,17 @@ class WebhookIngestionTest extends TestCase
     public function test_bulk_webhook_validation_errors(): void
     {
         // Empty payload
-        $res1 = $this->withHeaders(['Authorization' => 'Bearer test-webhook-secret'])
+        $res1 = $this->withHeaders(['X-API-Key' => $this->apiKey])
             ->postJson('/api/v1/webhook/leads/bulk', []);
         $res1->assertStatus(422)->assertJsonValidationErrors(['leads']);
 
         // Empty leads array
-        $res2 = $this->withHeaders(['Authorization' => 'Bearer test-webhook-secret'])
+        $res2 = $this->withHeaders(['X-API-Key' => $this->apiKey])
             ->postJson('/api/v1/webhook/leads/bulk', ['leads' => []]);
         $res2->assertStatus(422)->assertJsonValidationErrors(['leads']);
 
         // Missing fields inside item
-        $res3 = $this->withHeaders(['Authorization' => 'Bearer test-webhook-secret'])
+        $res3 = $this->withHeaders(['X-API-Key' => $this->apiKey])
             ->postJson('/api/v1/webhook/leads/bulk', [
                 'leads' => [
                     ['Job Title' => 'Missing details'],

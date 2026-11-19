@@ -256,3 +256,4 @@ class AdminTierControllerTest extends TestCase
         $this->assertDatabaseMissing('tiers', ['slug' => 'obsolete-tier']);
     }
 }
+

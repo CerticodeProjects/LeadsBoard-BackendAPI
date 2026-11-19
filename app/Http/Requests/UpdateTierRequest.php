@@ -49,3 +49,4 @@ class UpdateTierRequest extends FormRequest
         ];
     }
 }
+
