@@ -81,3 +81,4 @@ class SeedSampleTiersCommand extends Command
         return self::SUCCESS;
     }
 }
+

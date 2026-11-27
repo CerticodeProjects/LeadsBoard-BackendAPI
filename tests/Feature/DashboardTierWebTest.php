@@ -110,8 +110,8 @@ class DashboardTierWebTest extends TestCase
         $this->assertEquals('Pro Updated Enterprise Lite', $proTier->name);
         $this->assertEquals(500, $proTier->rate_limit_per_minute);
         $this->assertEquals(12, $proTier->max_keys);
-        $this->assertTrue((bool)$proTier->can_export);
-        $this->assertTrue((bool)$proTier->can_bulk_operations);
+        $this->assertTrue((bool) $proTier->can_export);
+        $this->assertTrue((bool) $proTier->can_bulk_operations);
         $this->assertEquals(4, $proTier->scopes()->count());
     }
 

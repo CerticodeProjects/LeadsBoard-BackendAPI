@@ -49,8 +49,8 @@ class TierCommandsTest extends TestCase
         $this->assertEquals(150, $starter->rate_limit_per_minute);
         $this->assertEquals(20000, $starter->daily_request_limit);
         $this->assertEquals(5, $starter->max_keys);
-        $this->assertTrue((bool)$starter->can_export);
-        $this->assertFalse((bool)$starter->can_bulk_operations);
+        $this->assertTrue((bool) $starter->can_export);
+        $this->assertFalse((bool) $starter->can_bulk_operations);
         $this->assertTrue($starter->hasScope('leads:read'));
         $this->assertTrue($starter->hasScope('leads:write'));
 
@@ -60,8 +60,8 @@ class TierCommandsTest extends TestCase
         $this->assertEquals(600, $agency->rate_limit_per_minute);
         $this->assertEquals(100000, $agency->daily_request_limit);
         $this->assertEquals(20, $agency->max_keys);
-        $this->assertTrue((bool)$agency->can_export);
-        $this->assertTrue((bool)$agency->can_bulk_operations);
+        $this->assertTrue((bool) $agency->can_export);
+        $this->assertTrue((bool) $agency->can_bulk_operations);
         $this->assertTrue($agency->hasScope('leads:delete'));
         $this->assertTrue($agency->hasScope('leads:export'));
 
