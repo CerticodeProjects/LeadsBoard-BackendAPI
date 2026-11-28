@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\DashboardStatsController;
 use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\Api\WebhookController;
 use App\Http\Controllers\Api\DeveloperApiKeyController;
+use App\Http\Controllers\Api\AdminTierController;
 use App\Http\Controllers\Api\ApiTraceController;
 use App\Http\Middleware\AuthenticateApiRequest;
 use App\Http\Middleware\RequireScope;
@@ -142,6 +143,11 @@ Route::prefix('v1')->group(function () {
             // Trace logs
             Route::get('/traces', [ApiTraceController::class, 'index']);
             Route::get('/traces/{traceId}', [ApiTraceController::class, 'show']);
+        });
+
+        // ── Admin Tier Management (Sanctum admin-only) ─────────
+        Route::prefix('admin')->group(function () {
+            Route::apiResource('tiers', AdminTierController::class);
         });
     });
 });

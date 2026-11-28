@@ -14,18 +14,16 @@ class BulkDeleteAndTagsTest extends TestCase
 
     protected User $admin;
     protected string $token;
+    protected string $webhookKey = 'lb_sec_n8n_test_automation_key';
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        config(['services.webhook.secret' => 'test-webhook-secret']);
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
 
-        // Create admin and sanctum token
-        $this->admin = User::factory()->create([
-            'email' => 'admin@leadsboard.local',
-            'role'  => 'admin',
-        ]);
+        // Fetch seeded admin user and create token
+        $this->admin = User::where('email', 'admin@leadsboard.local')->firstOrFail();
         $this->token = $this->admin->createToken('test-token')->plainTextToken;
     }
 
@@ -40,7 +38,7 @@ class BulkDeleteAndTagsTest extends TestCase
         ];
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->webhookKey,
         ])->postJson('/api/v1/webhook/leads', $payload);
 
         $response->assertStatus(201);
@@ -72,7 +70,7 @@ class BulkDeleteAndTagsTest extends TestCase
         ];
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->webhookKey,
         ])->postJson('/api/v1/webhook/leads/bulk', $payload);
 
         $response->assertStatus(201);
@@ -119,7 +117,7 @@ class BulkDeleteAndTagsTest extends TestCase
         $lead3 = Lead::create(['full_name' => 'L3', 'corporate_email' => 'l3@corp.com']);
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->webhookKey,
         ])->postJson('/api/v1/webhook/leads/bulk-delete', [
             'lead_ids' => [$lead1->id, $lead2->id],
         ]);
@@ -150,7 +148,7 @@ class BulkDeleteAndTagsTest extends TestCase
         $lead3->attachTags([$vipTag]);
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->webhookKey,
         ])->postJson('/api/v1/webhook/leads/bulk-delete', [
             'tag' => 'test',
         ]);
@@ -293,7 +291,7 @@ class BulkDeleteAndTagsTest extends TestCase
         $lead4 = Lead::create(['full_name' => 'Dave', 'corporate_email' => 'dave@otherdomain.com']);
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->webhookKey,
         ])->postJson('/api/v1/webhook/leads/bulk-delete', [
             'email_domain' => 'demodomain.com',
         ]);
@@ -316,7 +314,7 @@ class BulkDeleteAndTagsTest extends TestCase
         $lead3 = Lead::create(['full_name' => 'Charlie', 'corporate_email' => 'charlie@unrelated.com']);
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->webhookKey,
         ])->postJson('/api/v1/webhook/leads/bulk-delete', [
             'email_pattern' => '%@demodomain.%',
         ]);
@@ -397,7 +395,7 @@ class BulkDeleteAndTagsTest extends TestCase
         ]);
 
         $response = $this->withHeaders([
-            'Authorization' => 'Bearer test-webhook-secret',
+            'X-API-Key' => $this->webhookKey,
         ])->postJson('/api/v1/webhook/leads/bulk-delete', [
             'status'       => 'rejected',
             'email_domain' => 'demodomain.com',

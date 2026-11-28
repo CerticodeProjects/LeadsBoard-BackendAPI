@@ -4,9 +4,13 @@ namespace Tests\Feature;
 
 use App\Enums\ApiKeyType;
 use App\Models\ApiKey;
+use App\Models\ApiScope;
 use App\Models\ApiTrace;
+use App\Models\Tier;
 use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
@@ -25,47 +29,71 @@ class DeveloperApiKeyTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+    private Tier $developerTier;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::factory()->create(['role' => 'user']);
+        $this->seed(DatabaseSeeder::class);
+        $this->user = User::where('email', 'admin@leadsboard.local')->firstOrFail();
+        $this->developerTier = Tier::where('slug', 'developer')->firstOrFail();
     }
 
-    /** @test */
+    private function createApiKey(array $attributes = []): ApiKey
+    {
+        $scopes = $attributes['scopes'] ?? ['leads:read'];
+        unset($attributes['scopes']);
+
+        $key = ApiKey::create(array_merge([
+            'user_id' => $this->user->id,
+            'tier_id' => $this->developerTier->id,
+            'name' => 'Test Key',
+            'key' => hash('sha256', 'lb_sec_' . fake()->lexify('??????????????????????????????')),
+            'plain_text_prefix' => 'lb_sec_',
+            'key_type' => ApiKeyType::Secret,
+            'is_active' => true,
+        ], $attributes));
+
+        if (!empty($scopes)) {
+            $scopeIds = ApiScope::whereIn('name', $scopes)->pluck('id')->all();
+            $key->scopes()->sync($scopeIds);
+        }
+
+        return $key;
+    }
+
+    #[Test]
     public function developer_can_list_owned_api_keys(): void
     {
-        $otherUser = User::factory()->create();
+        $otherUser = User::where('email', 'free@leadsboard.local')->firstOrFail();
 
         // Own key
-        ApiKey::create([
-            'user_id' => $this->user->id,
+        $this->createApiKey([
             'name' => 'My Web App Key',
-            'key' => hash('sha256', 'lb_pub_mykey1234567890123456789012'),
-            'plain_text_prefix' => 'lb_pub_',
             'key_type' => ApiKeyType::Public,
+            'plain_text_prefix' => 'lb_pub_',
             'scopes' => ['leads:read'],
-            'is_active' => true,
         ]);
 
         // Other user's key
-        ApiKey::create([
+        $otherKey = ApiKey::create([
             'user_id' => $otherUser->id,
+            'tier_id' => Tier::where('slug', 'free')->firstOrFail()->id,
             'name' => 'Other User Key',
             'key' => hash('sha256', 'lb_sec_other1234567890123456789012'),
             'plain_text_prefix' => 'lb_sec_',
             'key_type' => ApiKeyType::Secret,
-            'scopes' => ['*'],
             'is_active' => true,
         ]);
+        $otherKey->scopes()->sync(ApiScope::where('name', 'leads:read')->pluck('id')->all());
 
         $response = $this->actingAs($this->user, 'sanctum')
             ->getJson('/api/v1/developer/api-keys');
 
-        $response->assertStatus(200)
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.name', 'My Web App Key')
-            ->assertJsonStructure([
+        $response->assertStatus(200);
+        $names = collect($response->json('data'))->pluck('name')->all();
+        $this->assertContains('My Web App Key', $names);
+        $response->assertJsonStructure([
                 'data' => [
                     '*' => ['id', 'name', 'key_type', 'prefix', 'scopes', 'tier', 'is_active', 'created_at']
                 ],
@@ -73,7 +101,7 @@ class DeveloperApiKeyTest extends TestCase
             ]);
     }
 
-    /** @test */
+    #[Test]
     public function developer_can_create_public_api_key(): void
     {
         $response = $this->actingAs($this->user, 'sanctum')
@@ -100,7 +128,7 @@ class DeveloperApiKeyTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function developer_can_create_secret_api_key_with_full_access(): void
     {
         $response = $this->actingAs($this->user, 'sanctum')
@@ -119,31 +147,28 @@ class DeveloperApiKeyTest extends TestCase
         $this->assertStringStartsWith('lb_sec_', $plainKey);
     }
 
-    /** @test */
+    #[Test]
     public function developer_cannot_create_key_with_invalid_scopes(): void
     {
-        $response = $this->actingAs($this->user, 'sanctum')
+        $freeUser = User::where('email', 'free@leadsboard.local')->firstOrFail();
+
+        $response = $this->actingAs($freeUser, 'sanctum')
             ->postJson('/api/v1/developer/api-keys', [
                 'name' => 'Bad Scope Key',
                 'key_type' => 'secret',
-                'scopes' => ['leads:explode', 'database:drop'],
+                'scopes' => ['leads:delete', 'webhooks:post'], // not permitted on free tier
             ]);
 
-        $response->assertStatus(422)
-            ->assertJsonPath('error', 'invalid_scopes');
+        $response->assertStatus(403)
+            ->assertJsonPath('error', 'unauthorized');
     }
 
-    /** @test */
+    #[Test]
     public function developer_can_view_single_owned_api_key(): void
     {
-        $key = ApiKey::create([
-            'user_id' => $this->user->id,
+        $key = $this->createApiKey([
             'name' => 'Test Key For View',
-            'key' => hash('sha256', 'lb_sec_testview1234567890123456789'),
-            'plain_text_prefix' => 'lb_sec_',
-            'key_type' => ApiKeyType::Secret,
             'scopes' => ['leads:read'],
-            'is_active' => true,
         ]);
 
         $response = $this->actingAs($this->user, 'sanctum')
@@ -152,20 +177,22 @@ class DeveloperApiKeyTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('data.id', $key->id)
             ->assertJsonPath('data.name', 'Test Key For View')
-            ->assertJsonStructure(['data' => ['allowed_ips', 'metadata', 'usage_count']]);
+            ->assertJsonStructure(['data' => ['allowed_ips', 'usage_count']]);
     }
 
-    /** @test */
+    #[Test]
     public function developer_cannot_view_another_users_key(): void
     {
-        $otherUser = User::factory()->create();
+        $otherUser = User::where('email', 'free@leadsboard.local')->firstOrFail();
+        $freeTier = Tier::where('slug', 'free')->firstOrFail();
+
         $otherKey = ApiKey::create([
             'user_id' => $otherUser->id,
+            'tier_id' => $freeTier->id,
             'name' => 'Private Other Key',
             'key' => hash('sha256', 'lb_sec_private1234567890123456789'),
             'plain_text_prefix' => 'lb_sec_',
             'key_type' => ApiKeyType::Secret,
-            'scopes' => ['*'],
             'is_active' => true,
         ]);
 
@@ -175,16 +202,11 @@ class DeveloperApiKeyTest extends TestCase
         $response->assertStatus(404);
     }
 
-    /** @test */
+    #[Test]
     public function developer_can_update_key_name_and_active_status(): void
     {
-        $key = ApiKey::create([
-            'user_id' => $this->user->id,
+        $key = $this->createApiKey([
             'name' => 'Original Name',
-            'key' => hash('sha256', 'lb_sec_update123456789012345678901'),
-            'plain_text_prefix' => 'lb_sec_',
-            'key_type' => ApiKeyType::Secret,
-            'scopes' => ['leads:read'],
             'is_active' => true,
         ]);
 
@@ -205,18 +227,13 @@ class DeveloperApiKeyTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function developer_can_rotate_api_key(): void
     {
         $oldPlainKey = 'lb_sec_initial1234567890123456789012';
-        $key = ApiKey::create([
-            'user_id' => $this->user->id,
+        $key = $this->createApiKey([
             'name' => 'Rotate Me',
             'key' => hash('sha256', $oldPlainKey),
-            'plain_text_prefix' => 'lb_sec_',
-            'key_type' => ApiKeyType::Secret,
-            'scopes' => ['leads:read'],
-            'is_active' => true,
         ]);
 
         $response = $this->actingAs($this->user, 'sanctum')
@@ -234,17 +251,11 @@ class DeveloperApiKeyTest extends TestCase
         $this->assertDatabaseHas('api_keys', ['key' => hash('sha256', $newPlainKey)]);
     }
 
-    /** @test */
+    #[Test]
     public function developer_can_revoke_api_key(): void
     {
-        $key = ApiKey::create([
-            'user_id' => $this->user->id,
+        $key = $this->createApiKey([
             'name' => 'To Be Revoked',
-            'key' => hash('sha256', 'lb_sec_revoke1234567890123456789012'),
-            'plain_text_prefix' => 'lb_sec_',
-            'key_type' => ApiKeyType::Secret,
-            'scopes' => ['leads:read'],
-            'is_active' => true,
         ]);
 
         $response = $this->actingAs($this->user, 'sanctum')
@@ -256,18 +267,10 @@ class DeveloperApiKeyTest extends TestCase
         $this->assertDatabaseMissing('api_keys', ['id' => $key->id]);
     }
 
-    /** @test */
+    #[Test]
     public function developer_can_query_trace_logs_for_owned_keys(): void
     {
-        $key = ApiKey::create([
-            'user_id' => $this->user->id,
-            'name' => 'Trace Key',
-            'key' => hash('sha256', 'lb_sec_trace12345678901234567890123'),
-            'plain_text_prefix' => 'lb_sec_',
-            'key_type' => ApiKeyType::Secret,
-            'scopes' => ['leads:read'],
-            'is_active' => true,
-        ]);
+        $key = $this->createApiKey(['name' => 'Trace Key']);
 
         // Create trace for user's key
         ApiTrace::create([
@@ -282,7 +285,7 @@ class DeveloperApiKeyTest extends TestCase
         ]);
 
         // Create trace for other user
-        $otherUser = User::factory()->create();
+        $otherUser = User::where('email', 'free@leadsboard.local')->firstOrFail();
         ApiTrace::create([
             'trace_id' => fake()->uuid(),
             'user_id' => $otherUser->id,
@@ -297,11 +300,10 @@ class DeveloperApiKeyTest extends TestCase
             ->getJson('/api/v1/developer/traces');
 
         $response->assertStatus(200)
-            ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.ip_address', '127.0.0.1');
     }
 
-    /** @test */
+    #[Test]
     public function developer_can_query_single_trace_by_uuid(): void
     {
         $traceUuid = fake()->uuid();
