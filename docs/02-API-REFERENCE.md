@@ -18,6 +18,7 @@
 - [Tag Routes](#tag-routes-sanctum-protected)
 - [Stats Routes](#stats-routes-sanctum-protected)
 - [Customer Portal API (API Key Management)](#customer-portal-api-api-key-management)
+- [Admin Tier Management API](#admin-tier-management-api-sanctum-admin-only)
 - [External Routes](#external-routes-api-key-protected)
 - [Filter Parameters](#filter-parameters)
 - [Error Codes & Troubleshooting](#error-codes--troubleshooting)
@@ -774,6 +775,70 @@ Permanently deletes or deactivates the key.
 
 ### 5. `GET /api/developer/traces` — Audit Trace Logs
 Returns the user's execution traces with latency, method, path, status, and IP address.
+
+---
+
+## Admin Tier Management API (Sanctum Admin-Only)
+
+Administrative REST endpoints under `/api/v1/admin/tiers` for managing subscription tiers, quotas, scopes, and field restrictions. Requires authenticated user with `role: admin`.
+
+### 1. `GET /api/v1/admin/tiers` — List All Tiers
+Returns all tiers with assigned scopes, field restrictions, subscription count, and governing API key count.
+
+**Response (`200 OK`)**:
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "slug": "free",
+      "name": "Free Client",
+      "rate_limit_per_minute": 60,
+      "daily_request_limit": 5000,
+      "max_keys": 3,
+      "can_export": false,
+      "can_bulk_operations": false,
+      "scopes": ["leads:read", "tags:read", "stats:read"],
+      "subscriptions_count": 12,
+      "api_keys_count": 8,
+      "created_at": "2026-11-01T00:00:00.000000Z",
+      "updated_at": "2026-11-01T00:00:00.000000Z"
+    }
+  ],
+  "meta": {
+    "total": 4
+  }
+}
+```
+
+### 2. `GET /api/v1/admin/tiers/{id}` — Get Single Tier Details
+Returns complete tier configuration including detailed `field_restrictions`.
+
+### 3. `POST /api/v1/admin/tiers` — Create New Tier
+Creates a tier atomically inside a database transaction, attaching specified scopes and field restrictions.
+
+**Request Body**:
+```json
+{
+  "slug": "growth",
+  "name": "Growth Tier",
+  "rate_limit_per_minute": 500,
+  "daily_request_limit": 100000,
+  "max_keys": 20,
+  "can_export": true,
+  "can_bulk_operations": false,
+  "scopes": ["leads:read", "leads:write", "leads:export", "tags:read", "tags:write", "stats:read"],
+  "field_restrictions": []
+}
+```
+
+### 4. `PUT /api/v1/admin/tiers/{id}` — Update Tier
+Updates tier attributes, synchronizes scopes, and updates field restrictions. Changes immediately invalidate cached keys (`api_key:{hash}`) and active rate limit buckets for zero-downtime reactivity.
+
+### 5. `DELETE /api/v1/admin/tiers/{id}` — Safe Tier Deletion
+Safely deletes a tier if and only if it has zero active subscriptions and zero API keys.
+- If referenced by users or keys: returns `409 Conflict` with `{"error": "tier_in_use", "message": "Cannot delete tier ... because it has active subscriptions or API keys."}`.
+- If unreferenced: returns `200 OK` with `{"success": true, "message": "Tier 'growth' deleted successfully."}`.
 
 ---
 

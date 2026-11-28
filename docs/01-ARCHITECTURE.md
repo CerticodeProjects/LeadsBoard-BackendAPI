@@ -11,9 +11,12 @@
 The **LeadsBoard System** is a dual-plane B2B Lead Pipeline platform comprising:
 
 1. **Laravel Backend (Developers & Business Logic Hub)**:  
-   The core engine and internal developer workbench. It handles data ingestion, 3NF normalization, deduplication, dual-bucket rate limiting, dynamic field-level masking, audit tracing, and subscription lifecycle management. It also provides the **Internal Developer GUI** (`/dashboard/api-keys`) for managing developer-level keys, system pipeline tokens (e.g., n8n ingestion), and system health.
-2. **React Frontend (Customer Portal)**:  
-   The customer-facing application where external SaaS subscribers log in, view enriched leads, and self-serve their own API keys strictly within their active subscription tier (`free`, `pro`, `enterprise`).
+   The core engine and internal developer workbench. It handles data ingestion, 3NF normalization, deduplication, dual-bucket rate limiting, dynamic field-level masking, audit tracing, and subscription lifecycle management. It provides:
+   - The **Internal Developer GUI** (`/dashboard/api-keys`) for managing developer-level keys, system pipeline tokens (e.g., n8n ingestion), and system health.
+   - The **Internal Admin Tier Workbench** (`/dashboard/tiers`) for managing subscription tiers, quotas, capabilities, and scopes via Blade.
+   - The **Admin Tier REST API** (`/api/v1/admin/tiers`) for programmatic tier management and DevOps automation.
+2. **React Frontend (Customer Portal & Admin View)**:  
+   The customer-facing application where external SaaS subscribers log in, view enriched leads, and self-serve their own API keys strictly within their active subscription tier (`free`, `pro`, `enterprise`). It also includes an administrative **Tiers Management Workbench** (`/tiers`) conditionally exposed to users with `role: admin`.
 
 ---
 
@@ -102,6 +105,8 @@ Custom CLI commands available for operators and developers:
 | `php artisan n8n:simulate` | Simulates n8n webhook ingestion from CSV. Supports `--api-key` (defaults to deterministic key) and `--limit`. |
 | `php artisan leads:cleanup-test` | Granular cleanup by channel, company pattern, or tags. |
 | `php artisan leads:tag` | Retroactively tags leads based on domain or rules. |
+| `php artisan tier:list` | Displays formatted terminal table of all subscription tiers, quotas, scopes, user count, and active API keys. |
+| `php artisan tier:seed-sample` | Seeds or re-seeds sample testing tiers (`starter`, `growth`, `agency`, `trial`). |
 
 ---
 

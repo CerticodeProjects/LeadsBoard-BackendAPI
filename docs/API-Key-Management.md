@@ -44,13 +44,14 @@ The application maintains two dedicated interfaces tailored to their respective 
 
 ### A. Developer & Administrative Interface (Laravel GUI)
 
-*Primary location: `/dashboard/api-keys` (Blade)*
+*Primary location: `/dashboard/api-keys` and `/dashboard/tiers` (Blade)*
 
 Used exclusively by internal developers, automation engineers, testers, and administrators.
 
 Responsibilities include:
 - **Generating Developer-Level API Keys** for internal development, staging, automated ingestion pipelines (e.g., n8n webhooks, scraper bots, Google Sheets integrations), and automated test suites.
 - Managing developer keys with unmasked data access, high rate limits, and full system scopes (`*`, `webhooks:post`, `leads:import`, `leads:export`).
+- **Tier & Subscription Management Workbench** (`/dashboard/tiers`): Inspecting, creating, customizing, and safely deleting subscription tiers and scope allocations without redeployment.
 - Administering customer accounts, subscriptions, and permission policies.
 - Managing customer keys when administrative assistance is required, ensuring customer keys inherit their respective subscription tier.
 - Reviewing real-time audit traces (`api_traces`), query parameters, and latency metrics.
@@ -363,9 +364,13 @@ api_traces (Audit)
 - `POST /dashboard/api-keys` — Generate developer-level keys or customer keys with tier selection.
 - `PUT  /dashboard/api-keys/{id}` — Update key name, rate limits, or active state.
 - `DELETE /dashboard/api-keys/{id}` — Revoke and delete keys.
+- `GET  /dashboard/tiers` — Administrative workbench for inspecting tiers, quotas, scopes, and customer counts.
+- `POST /dashboard/tiers` — Create new tier with limits and scopes.
+- `PUT  /dashboard/tiers/{id}` — Update tier limits, capabilities, and scopes.
+- `DELETE /dashboard/tiers/{id}` — Safe tier deletion (blocked if referenced by subscriptions or keys).
 
 ### 11.2 Customer Portal REST API (React Frontend)
-- `GET  /api/developer/api-keys` — List customer-owned keys + plan entitlements metadata.
+- `GET  /api/developer/api-keys` — List customer-owned keys + plan entitlements metadata (now includes dynamic `all_scopes`).
 - `POST /api/developer/api-keys` — Self-serve a key within tier ceiling.
 - `GET  /api/developer/api-keys/{id}` — View single owned key details.
 - `PUT  /api/developer/api-keys/{id}` — Update key name.
@@ -373,7 +378,14 @@ api_traces (Audit)
 - `DELETE /api/developer/api-keys/{id}` — Revoke key.
 - `GET  /api/developer/traces` — View audit logs for owned keys.
 
-### 11.3 Webhook Ingestion API (Pipelines & n8n)
+### 11.3 Admin Tier REST API (Programmatic & Automation)
+- `GET    /api/v1/admin/tiers` — List all tiers with scopes, counts, and field restrictions.
+- `GET    /api/v1/admin/tiers/{id}` — Retrieve detailed configuration for single tier.
+- `POST   /api/v1/admin/tiers` — Create tier atomically inside database transaction.
+- `PUT    /api/v1/admin/tiers/{id}` — Update tier attributes, sync scopes, and clear rate limit caches.
+- `DELETE /api/v1/admin/tiers/{id}` — Delete unused tier (enforces referential deletion safety).
+
+### 11.4 Webhook Ingestion API (Pipelines & n8n)
 - `POST /api/v1/webhooks/leads` — Ingest single lead payload (requires `webhooks:post` scope).
 - `POST /api/v1/webhooks/leads/bulk` — Ingest bulk lead payload (requires `webhooks:post` scope).
 

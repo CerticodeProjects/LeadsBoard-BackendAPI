@@ -84,6 +84,9 @@ For n8n workflow creators, external automation engineers, and webhook integratio
   *(or `Authorization: Bearer <YOUR_SECRET_API_KEY>`)*
 * **Scope Required**: Must possess the `leads:delete` scope (or wildcard `*` under Developer/Enterprise tier). Pre-seeded automation key: `lb_sec_n8n_test_automation_key`.
 
+> [!NOTE]
+> **Static Webhook Secret Deprecation**: Legacy `.env` static secrets (`WEBHOOK_SECRET` / `X-Webhook-Token`) are deprecated. Webhook and cleanup requests now authenticate via normalized database Secret API keys (`lb_sec_...`) bearing explicit scopes (`webhooks:post`, `leads:delete`).
+
 ### Selector Options (No Tags Required)
 
 You must provide **at least one** selector in your JSON payload:

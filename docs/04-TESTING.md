@@ -217,6 +217,50 @@ The CI pipeline (`.github/workflows/tests.yml`) sets up:
 | Quota limit | Returns `422` when max keys limit reached |
 | Rotate key | Generates new secret and replaces hash while preserving ID and scopes |
 
+#### `TierServiceTest.php` (6 Tests)
+**Tests atomic Tier lifecycle management, scope synchronization, and safe deletion.**
+
+| Test | What It Validates |
+|---|---|
+| Atomic tier creation | Creates tier with scopes and field restrictions inside `DB::transaction()` |
+| Tier update & scope sync | Updates attributes, synchronizes `tier_scopes`, and invalidates relevant caches |
+| Active subscription guard | Prevents deletion when tier is referenced by active subscriptions (`TierInUseException`) |
+| Active API key guard | Prevents deletion when tier governs existing API keys (`TierInUseException`) |
+| Safe deletion | Successfully deletes unreferenced tier and cleans up pivot relations |
+| User tier assignment | `$user->assignTier()` cancels prior subscriptions and activates new tier cleanly |
+
+#### `AdminTierControllerTest.php` (7 Tests)
+**Tests administrative REST API endpoints (`/api/v1/admin/tiers`).**
+
+| Test | What It Validates |
+|---|---|
+| Guest access rejection | Unauthenticated requests receive `401 Unauthorized` |
+| Non-admin rejection | Authenticated users without `role: admin` receive `403 Forbidden` |
+| Tier listing | Lists all tiers with counts of subscriptions and governing API keys |
+| Tier validation & creation | Creates new tier via `StoreTierRequest` validation |
+| Tier update | Updates quotas, rate limits, and scopes via `UpdateTierRequest` |
+| Deletion safety error | Returns `409 Conflict` (`tier_in_use`) when deleting active tier |
+| Unused tier deletion | Successfully deletes tier with zero dependencies |
+
+#### `DashboardTierWebTest.php` (5 Tests)
+**Tests the Laravel Blade Admin Tier Workbench (`/dashboard/tiers`).**
+
+| Test | What It Validates |
+|---|---|
+| Authentication guard | Unauthenticated users redirected to `/login` |
+| Admin GUI render | Renders tier table, quotas, summary cards, and modals |
+| Form submission store | Validates input and persists new tier via `DashboardTierController` |
+| Modal update | Updates quotas and synchronizes scopes from Blade modal form |
+| Delete safety flash message | Displays warning flash message when attempting to delete active tier |
+
+#### `TierCommandsTest.php` (2 Tests)
+**Tests CLI management and inspection commands.**
+
+| Test | What It Validates |
+|---|---|
+| `php artisan tier:list` | Queries tiers and outputs formatted terminal summary table with quotas and counts |
+| `php artisan tier:seed-sample` | Seeds sample tiers (`starter`, `growth`, `agency`, `trial`) with scopes and limits |
+
 #### `DashboardStatsTest.php`
 **Tests the stats/analytics endpoints.**
 
@@ -376,6 +420,10 @@ This creates `tests/Unit/MyServiceTest.php`. Unit tests should:
 | Bulk delete | ✅ | `BulkDeleteAndTagsTest` |
 | Bulk tagging | ✅ | `BulkDeleteAndTagsTest` |
 | API key auth + rate limiting | ✅ | `ApiKeyAuthTest` |
+| Tier lifecycle domain service | ✅ | `TierServiceTest` |
+| Admin tier REST API | ✅ | `AdminTierControllerTest` |
+| Blade admin tier workbench | ✅ | `DashboardTierWebTest` |
+| Tier CLI commands | ✅ | `TierCommandsTest` |
 | Dashboard stats endpoints | ✅ | `DashboardStatsTest` |
 | Blade dashboard web UI | ✅ | `DashboardWebTest` |
 | n8n simulator command | ✅ | `SimulateN8nCommandTest` |
