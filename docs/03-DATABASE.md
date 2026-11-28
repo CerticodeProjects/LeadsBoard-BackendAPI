@@ -313,9 +313,12 @@ Links customer user accounts to their active tier.
 |---|---|---|---|
 | `id` | bigint | PK | Unique subscription ID |
 | `user_id` | bigint | FK → users.id, CASCADE ON DELETE | Subscriber user account |
-| `tier_id` | bigint | FK → tiers.id, RESTRICT ON DELETE | Granted tier entitlements |
+| `tier_id` | bigint | FK → tiers.id, RESTRICT ON DELETE | Granted tier entitlements (protected by deletion guard) |
 | `status` | varchar(20) | default `'active'` | Status (`active`, `cancelled`, `expired`) |
 | `starts_at` / `ends_at` | timestamps | nullable | Subscription date boundaries |
+
+> [!NOTE]
+> **Tier Referential Integrity & Safe Deletion**: Both `subscriptions.tier_id` and `api_keys.tier_id` are protected with referential integrity constraints. The application-layer `TierService::deleteTier()` enforces that any tier referenced by active user subscriptions or API keys cannot be deleted (throwing `TierInUseException` / returning `409 Conflict`), safeguarding against orphaned key configurations. User tier assignment helper `$user->assignTier('pro')` cancels previous subscriptions and activates the new tier atomically.
 
 ---
 
