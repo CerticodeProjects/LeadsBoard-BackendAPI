@@ -102,7 +102,19 @@ class LeadController extends Controller
         $leads = $query->paginate($perPage);
         $leads->appends($request->query());
 
-        return response()->json($leads);
+        $paginated = $leads->toArray();
+        $paginated['data'] = \App\Http\Resources\LeadResource::collection($leads->getCollection())->resolve($request);
+
+        $resourceHelper = new \App\Http\Resources\LeadResource(null);
+        $tier = $resourceHelper->resolveCallerTier($request);
+        $restricted = $resourceHelper->getRestrictedFields($tier);
+        if (!empty($restricted)) {
+            $paginated['meta'] = [
+                'tier_restricted_fields' => $restricted,
+            ];
+        }
+
+        return response()->json($paginated);
     }
 
     /**
@@ -110,13 +122,11 @@ class LeadController extends Controller
      * 
      * GET /api/v1/leads/{id}
      */
-    public function show(int $id): JsonResponse
+    public function show(int $id, Request $request): JsonResponse
     {
         $lead = Lead::with(['company.industry', 'company.location.country', 'tags'])->findOrFail($id);
 
-        return response()->json([
-            'data' => $lead,
-        ]);
+        return (new \App\Http\Resources\LeadResource($lead))->response();
     }
 
     /**

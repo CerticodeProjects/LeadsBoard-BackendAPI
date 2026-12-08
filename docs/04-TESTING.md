@@ -142,18 +142,124 @@ The CI pipeline (`.github/workflows/tests.yml`) sets up:
 | `/auth/me` returns current user |
 | Protected routes reject unauthenticated requests |
 
-#### `ApiKeyAuthTest.php`
-**Tests the API key middleware and rate limiting.**
+#### `NormalizedSchemaTest.php` (23 Tests)
+**Verifies 3NF database schema, foreign keys, cascades, and Eloquent relationships.**
+
+| Test Focus | What It Validates |
+|---|---|
+| Schema Integrity | Existence and columns for `tiers`, `api_scopes`, `tier_scopes`, `tier_field_restrictions`, `subscriptions`, `api_keys`, `api_key_scopes`, `api_traces` |
+| Foreign Key Cascades | Deleting a user cascades to subscriptions and API keys |
+| Model Relationships | `Tier->scopes()`, `Tier->fieldRestrictions()`, `User->subscriptions()`, `ApiKey->tier()`, `ApiKey->scopes()` |
+| Helper Methods | `Tier::hasScope()`, `Tier::isFieldRestricted()`, `User::isInternalDeveloper()`, `User::getTier()` |
+
+#### `SeederTest.php` (6 Tests)
+**Tests database seeders, tier attributes, and test persona matrix.**
 
 | Test | What It Validates |
 |---|---|
-| Valid API key grants access to external routes |
-| Invalid key → 401 |
-| Deactivated key → 401 |
-| Expired key → 401 |
-| Rate limiting enforced per key |
-| Rate limit = 0 means unlimited |
-| Key accepted via `Authorization: Bearer`, `X-API-Key`, and `?api_key=` |
+| `default_tiers_are_seeded_with_expected_attributes` | Validates `free`, `pro`, `enterprise`, and `developer` rates, limits, and flags |
+| `all_granular_api_scopes_are_seeded` | Verifies all 10 scopes (`leads:*`, `tags:*`, `stats:*`, `webhooks:post`) |
+| `tiers_have_correct_scope_assignments` | Validates scope mapping across Free, Pro, Enterprise, and Developer tiers |
+| `free_tier_has_field_restrictions_seeded` | Verifies `contact_number` restriction on Free tier; unrestricted on Pro/Dev |
+| `test_persona_users_are_seeded_with_correct_subscriptions` | Confirms subscriptions for admin (developer), free, pro, and enterprise users |
+| `deterministic_n8n_test_webhook_key_is_seeded` | Verifies `lb_sec_n8n_test_automation_key` is seeded with `developer` tier and `webhooks:post` scope |
+
+#### `ApiKeyServiceTest.php` (6 Tests)
+**Tests API key lifecycle, entitlement gating, and quota management.**
+
+| Test | What It Validates |
+|---|---|
+| Secret key generation | Generates `lb_sec_...` key, persists SHA-256 hash, attaches scopes |
+| Public key generation | Generates `lb_pub_...` key, restricts mutation scopes |
+| Key-level rate budgeting | Rejects client keys whose budget exceeds tier rate limit ceiling |
+| Key quota enforcement | Rejects creation when client active key count reaches tier `max_keys` |
+| Developer / Admin bypass | Internal developers can create custom tier keys with wildcard `*` scope |
+
+#### `DualBucketRateLimiterTest.php` (4 Tests)
+**Tests account-level aggregate and key-level budget rate limiting.**
+
+| Test | What It Validates |
+|---|---|
+| Key rate limit | Checks both individual key budget and account aggregate bucket |
+| Account exhaustion | Throttles all keys belonging to an account when aggregate 1-minute quota is reached |
+| Daily quota | Throttles requests when rolling 24-hour limit is reached |
+| Headers | Confirms `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` |
+
+#### `FieldLevelAuthorizationTest.php` (4 Tests)
+**Tests dynamic field masking via `LeadResource.php`.**
+
+| Test | What It Validates |
+|---|---|
+| Free tier single lead | Masks `contact_number: null` and injects `meta.tier_restricted_fields: ["contact_number"]` |
+| Free tier lead list | Masks `contact_number` across all items in paginated listings |
+| Pro tier single lead | Returns unmasked `contact_number` |
+| Enterprise / Developer | Returns unmasked `contact_number` |
+
+#### `WebhookIngestionAuthTest.php` (5 Tests)
+**Tests webhook authentication unification and simulation.**
+
+| Test | What It Validates |
+|---|---|
+| Deterministic key auth | `lb_sec_n8n_test_automation_key` successfully authenticates webhook ingest |
+| Scope requirement | Key lacking `webhooks:post` receives `403 Forbidden` |
+| Public key rejection | Public key (`lb_pub_...`) attempting webhook post receives `403 Forbidden` |
+| Legacy secret rejected | Static `WEBHOOK_SECRET` without API key is rejected (`401 Unauthorized`) |
+| Simulator command | `php artisan n8n:simulate` supports `--api-key` and `--limit` options |
+
+#### `DeveloperApiKeyControllerTest.php` (5 Tests)
+**Tests the React Customer Portal REST API (`/api/developer/api-keys`).**
+
+| Test | What It Validates |
+|---|---|
+| List owned keys | Returns keys with active tier metadata, allowed scopes, and max key counts |
+| Create valid key | Creates key within tier ceiling and returns plaintext token once |
+| Scope gating | Rejects client request for ungranted scopes (`403 Forbidden`) |
+| Quota limit | Returns `422` when max keys limit reached |
+| Rotate key | Generates new secret and replaces hash while preserving ID and scopes |
+
+#### `TierServiceTest.php` (6 Tests)
+**Tests atomic Tier lifecycle management, scope synchronization, and safe deletion.**
+
+| Test | What It Validates |
+|---|---|
+| Atomic tier creation | Creates tier with scopes and field restrictions inside `DB::transaction()` |
+| Tier update & scope sync | Updates attributes, synchronizes `tier_scopes`, and invalidates relevant caches |
+| Active subscription guard | Prevents deletion when tier is referenced by active subscriptions (`TierInUseException`) |
+| Active API key guard | Prevents deletion when tier governs existing API keys (`TierInUseException`) |
+| Safe deletion | Successfully deletes unreferenced tier and cleans up pivot relations |
+| User tier assignment | `$user->assignTier()` cancels prior subscriptions and activates new tier cleanly |
+
+#### `AdminTierControllerTest.php` (7 Tests)
+**Tests administrative REST API endpoints (`/api/v1/admin/tiers`).**
+
+| Test | What It Validates |
+|---|---|
+| Guest access rejection | Unauthenticated requests receive `401 Unauthorized` |
+| Non-admin rejection | Authenticated users without `role: admin` receive `403 Forbidden` |
+| Tier listing | Lists all tiers with counts of subscriptions and governing API keys |
+| Tier validation & creation | Creates new tier via `StoreTierRequest` validation |
+| Tier update | Updates quotas, rate limits, and scopes via `UpdateTierRequest` |
+| Deletion safety error | Returns `409 Conflict` (`tier_in_use`) when deleting active tier |
+| Unused tier deletion | Successfully deletes tier with zero dependencies |
+
+#### `DashboardTierWebTest.php` (5 Tests)
+**Tests the Laravel Blade Admin Tier Workbench (`/dashboard/tiers`).**
+
+| Test | What It Validates |
+|---|---|
+| Authentication guard | Unauthenticated users redirected to `/login` |
+| Admin GUI render | Renders tier table, quotas, summary cards, and modals |
+| Form submission store | Validates input and persists new tier via `DashboardTierController` |
+| Modal update | Updates quotas and synchronizes scopes from Blade modal form |
+| Delete safety flash message | Displays warning flash message when attempting to delete active tier |
+
+#### `TierCommandsTest.php` (2 Tests)
+**Tests CLI management and inspection commands.**
+
+| Test | What It Validates |
+|---|---|
+| `php artisan tier:list` | Queries tiers and outputs formatted terminal summary table with quotas and counts |
+| `php artisan tier:seed-sample` | Seeds sample tiers (`starter`, `growth`, `agency`, `trial`) with scopes and limits |
 
 #### `DashboardStatsTest.php`
 **Tests the stats/analytics endpoints.**
@@ -314,6 +420,10 @@ This creates `tests/Unit/MyServiceTest.php`. Unit tests should:
 | Bulk delete | ✅ | `BulkDeleteAndTagsTest` |
 | Bulk tagging | ✅ | `BulkDeleteAndTagsTest` |
 | API key auth + rate limiting | ✅ | `ApiKeyAuthTest` |
+| Tier lifecycle domain service | ✅ | `TierServiceTest` |
+| Admin tier REST API | ✅ | `AdminTierControllerTest` |
+| Blade admin tier workbench | ✅ | `DashboardTierWebTest` |
+| Tier CLI commands | ✅ | `TierCommandsTest` |
 | Dashboard stats endpoints | ✅ | `DashboardStatsTest` |
 | Blade dashboard web UI | ✅ | `DashboardWebTest` |
 | n8n simulator command | ✅ | `SimulateN8nCommandTest` |

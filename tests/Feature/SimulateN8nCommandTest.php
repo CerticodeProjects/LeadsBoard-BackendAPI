@@ -74,22 +74,32 @@ class SimulateN8nCommandTest extends TestCase
         ])->assertExitCode(0);
     }
 
-    // ─── Webhook Secret Validation ──────────────────────────────
+    // ─── Webhook API Key Validation ─────────────────────────────
 
-    public function test_fails_without_webhook_secret(): void
+    public function test_simulator_sends_api_key_header(): void
     {
-        config(['services.webhook.secret' => null]);
+        Http::fake([
+            '*/api/v1/webhook/leads' => Http::response(['message' => 'ok', 'data' => []], 201),
+        ]);
 
-        $this->artisan('n8n:simulate')
-            ->assertExitCode(1)
-            ->expectsOutputToContain('WEBHOOK_SECRET is not set');
+        $csvPath = $this->createTempCsv([
+            ['Full Name' => 'API Key Test', 'Job Title' => 'CEO', 'Corporate Work Email' => 'apikey@test.com',
+             'Email Status' => '', 'Company Name' => 'Corp', 'Clean Root Domain' => 'test.com',
+             'Website Status' => '', 'Executive LinkedIn URL' => '', 'Company LinkedIn Page' => '',
+             'Industry Classification' => '', 'Employee Headcount' => '', 'HQ Location' => ''],
+        ]);
+
+        $this->artisan('n8n:simulate', ['--csv' => $csvPath, '--api-key' => 'lb_sec_custom_test_key'])
+            ->assertExitCode(0);
+
+        Http::assertSent(function ($request) {
+            return $request->hasHeader('X-API-Key', 'lb_sec_custom_test_key');
+        });
     }
 
-    public function test_dry_run_works_without_webhook_secret(): void
+    public function test_dry_run_works_without_api_key(): void
     {
-        config(['services.webhook.secret' => null]);
-
-        // Dry run should succeed even without a webhook secret
+        // Dry run should succeed even without sending HTTP
         $this->artisan('n8n:simulate', ['--dry-run' => true])
             ->assertExitCode(0);
     }

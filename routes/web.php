@@ -35,6 +35,11 @@ Route::middleware('auth')->group(function () {
     Route::resource('dashboard/api-keys', \App\Http\Controllers\ApiKeyController::class)
         ->only(['index', 'store', 'update', 'destroy'])
         ->names('dashboard.api-keys');
+
+    // Tier Management
+    Route::resource('dashboard/tiers', \App\Http\Controllers\DashboardTierController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->names('dashboard.tiers');
 });
 
 // ── Secure Hostinger Database Migration Runner ─────────────
